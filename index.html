@@ -145,28 +145,34 @@ const DEP=new Date("2026-12-30T16:00:00+07:00");
 const ARR=new Date("2026-12-31T06:00:00+07:00");
 const TOTAL_MS=ARR-DEP;
 
+// Jadwal realistis: fase jemput + macet Jakarta, lalu cruising, dengan 3 titik berhenti.
 const STOPS=[
-  {name:"BSD Busline (berangkat)",km:0},
-  {name:"GT Cikunir / masuk Tol Japek",km:45},
-  {name:"GT Cikampek Utama / masuk Cipali",km:100},
-  {name:"Rest Area KM130 Cipali",km:130,ra:true},
-  {name:"GT Palimanan",km:190},
-  {name:"Rest Area KM207 Palikanci",km:215,ra:true},
-  {name:"GT Pejagan",km:265},
-  {name:"GT Pemalang",km:320},
-  {name:"Rest Area KM389B Batang",km:390,ra:true},
-  {name:"GT Kalikangkung (Semarang)",km:445},
-  {name:"Rest Area KM519 Sragen",km:510,ra:true},
-  {name:"GT Colomadu (Solo)",km:545},
-  {name:"GT Ngawi",km:645},
-  {name:"GT Kertosono",km:725},
-  {name:"GT Mojokerto Barat",km:765},
-  {name:"GT Pandaan",km:825},
-  {name:"GT Singosari / keluar Malang",km:880},
-  {name:"Terminal Arjosari (tiba)",km:895},
+  {name:"BSD Busline (berangkat)",km:0,t:"2026-12-30T16:00:00+07:00"},
+  {name:"GT Cikunir / masuk Tol Japek",km:45,t:"2026-12-30T18:20:00+07:00"},
+  {name:"Bekasi Timur (lepas jam sibuk)",km:60,t:"2026-12-30T19:00:00+07:00"},
+  {name:"GT Cikampek Utama / masuk Cipali",km:100,t:"2026-12-30T19:30:00+07:00"},
+  {name:"Rest Area KM130 Cipali",km:130,t:"2026-12-30T19:50:00+07:00",ra:true},
+  {name:"GT Palimanan",km:190,t:"2026-12-30T20:35:00+07:00"},
+  {name:"Rest Area KM207 Palikanci (servis + makan)",km:215,t:"2026-12-30T20:50:00+07:00",dep:"2026-12-30T21:20:00+07:00",ra:true,stop:30},
+  {name:"GT Pejagan",km:265,t:"2026-12-30T21:55:00+07:00"},
+  {name:"GT Pemalang",km:320,t:"2026-12-30T22:35:00+07:00"},
+  {name:"Rest Area KM389B Batang",km:390,t:"2026-12-30T23:25:00+07:00",ra:true},
+  {name:"GT Kalikangkung (Semarang)",km:445,t:"2026-12-31T00:05:00+07:00"},
+  {name:"Pool Semarang (ganti driver)",km:448,t:"2026-12-31T00:10:00+07:00",dep:"2026-12-31T00:40:00+07:00",stop:30},
+  {name:"Rest Area KM519 Sragen (isi solar)",km:519,t:"2026-12-31T01:30:00+07:00",dep:"2026-12-31T01:45:00+07:00",ra:true,stop:15},
+  {name:"GT Colomadu (Solo)",km:545,t:"2026-12-31T02:05:00+07:00"},
+  {name:"GT Ngawi",km:645,t:"2026-12-31T03:15:00+07:00"},
+  {name:"GT Kertosono",km:725,t:"2026-12-31T04:10:00+07:00"},
+  {name:"GT Mojokerto Barat",km:765,t:"2026-12-31T04:35:00+07:00"},
+  {name:"GT Pandaan",km:825,t:"2026-12-31T05:15:00+07:00"},
+  {name:"GT Singosari / keluar Malang",km:880,t:"2026-12-31T05:55:00+07:00"},
+  {name:"Terminal Arjosari (tiba)",km:895,t:"2026-12-31T06:00:00+07:00"},
 ];
+STOPS.forEach(s=>{ s.t=new Date(s.t); if(s.dep) s.dep=new Date(s.dep); });
 const TOTAL_KM=STOPS[STOPS.length-1].km;
-STOPS.forEach(s=>{s.t=new Date(DEP.getTime()+(s.km/TOTAL_KM)*TOTAL_MS);});
+// Titik interpolasi waktu -> km. Saat berhenti, km tetap.
+const PTS=[];
+STOPS.forEach(s=>{ PTS.push({t:s.t,km:s.km}); if(s.dep) PTS.push({t:s.dep,km:s.km}); });
 
 /* ===== Data CCTV per ruas (sepanjang rute) ===== */
 /* embed:true = bisa tampil langsung di sini. embed:false = hanya lewat situs Bina Marga. */
@@ -257,8 +263,16 @@ function fmtDay(d){return new Intl.DateTimeFormat("id-ID",{weekday:"short",day:"
 function fmtDur(ms){if(ms<0)ms=0;const m=Math.round(ms/60000),h=Math.floor(m/60),mm=m%60;return (h>0?h+" jam ":"")+mm+" mnt";}
 function currentKm(){
   const now=new Date();
-  let f=(now-DEP)/TOTAL_MS; f=Math.max(0,Math.min(1,f));
-  return Math.round(f*TOTAL_KM);
+  if(now<=PTS[0].t) return 0;
+  if(now>=PTS[PTS.length-1].t) return TOTAL_KM;
+  for(let i=0;i<PTS.length-1;i++){
+    if(now>=PTS[i].t && now<PTS[i+1].t){
+      const span=PTS[i+1].t-PTS[i].t;
+      const f=span?(now-PTS[i].t)/span:0;
+      return Math.round(PTS[i].km+f*(PTS[i+1].km-PTS[i].km));
+    }
+  }
+  return TOTAL_KM;
 }
 
 /* ===== Player HLS ===== */
@@ -339,10 +353,12 @@ document.getElementById('btn-here').onclick=()=>{
 function render(){
   const now=new Date();
   document.getElementById("clock").textContent="Sekarang "+fmtTime(now)+" WIB";
-  let frac=(now-DEP)/TOTAL_MS;
+  const kmnow=currentKm();
+  let frac=kmnow/TOTAL_KM;
   const badge=document.getElementById("status-badge");
   const seg=document.getElementById("now-seg");
   const detail=document.getElementById("now-detail");
+  const strip=n=>n.replace(/\s*\(.*\)/,"");
 
   if(now<DEP){
     badge.textContent="Belum berangkat";
@@ -355,15 +371,25 @@ function render(){
     detail.textContent="Perkiraan tiba "+fmtTime(ARR)+" WIB";
     frac=1; document.getElementById("next-eta").textContent="-";
   } else {
-    badge.textContent="Dalam perjalanan";
-    let a=STOPS[0],b=STOPS[STOPS.length-1];
-    for(let i=0;i<STOPS.length-1;i++){if(now>=STOPS[i].t&&now<STOPS[i+1].t){a=STOPS[i];b=STOPS[i+1];break;}}
-    seg.textContent="Antara "+a.name.replace(/\s*\(.*\)/,"")+" dan "+b.name.replace(/\s*\(.*\)/,"");
-    detail.textContent="Menuju "+b.name.replace(/\s*\(.*\)/,"")+" (perkiraan "+fmtTime(b.t)+" WIB)";
-    document.getElementById("next-eta").textContent=fmtTime(b.t);
+    const stopping=STOPS.find(s=>s.dep&&now>=s.t&&now<s.dep);
+    if(stopping){
+      badge.textContent="Sedang berhenti";
+      const why=(stopping.name.match(/\(([^)]*)\)/)||[])[1]||"istirahat";
+      seg.textContent="Berhenti: "+strip(stopping.name);
+      detail.textContent=why.charAt(0).toUpperCase()+why.slice(1)+", lanjut sekitar "+fmtTime(stopping.dep)+" WIB";
+      const nx=STOPS.find(s=>s.t>stopping.dep);
+      document.getElementById("next-eta").textContent=nx?fmtTime(nx.t):"-";
+    } else {
+      badge.textContent="Dalam perjalanan";
+      let a=STOPS[0],b=STOPS[STOPS.length-1];
+      for(let i=0;i<STOPS.length-1;i++){const end=STOPS[i].dep||STOPS[i].t;if(now>=end&&now<STOPS[i+1].t){a=STOPS[i];b=STOPS[i+1];break;}}
+      seg.textContent="Antara "+strip(a.name)+" dan "+strip(b.name);
+      detail.textContent="Menuju "+strip(b.name)+" (perkiraan "+fmtTime(b.t)+" WIB)";
+      document.getElementById("next-eta").textContent=fmtTime(b.t);
+    }
   }
   frac=Math.max(0,Math.min(1,frac));
-  document.getElementById("pos-km").textContent=Math.round(frac*TOTAL_KM)+" / "+TOTAL_KM+" km";
+  document.getElementById("pos-km").textContent=kmnow+" / "+TOTAL_KM+" km";
   document.getElementById("remaining").textContent=(now<ARR?fmtDur(ARR-now):"-");
   document.getElementById("fill").style.width=(frac*100)+"%";
   document.getElementById("pct").textContent=Math.round(frac*100)+"%";
@@ -371,17 +397,22 @@ function render(){
   const tl=document.getElementById("timeline");
   tl.innerHTML="";
   STOPS.forEach((s,i)=>{
-    let cls="future";
-    if(now>=s.t)cls="past";
     const next=STOPS[i+1];
-    if(now>=s.t&&next&&now<next.t)cls="current";
-    if(i===0&&now<DEP)cls="current";
+    let cls;
+    if(now<s.t) cls="future";
+    else if(s.dep&&now<s.dep) cls="current";
+    else if(next&&now<next.t) cls="current";
+    else if(!next) cls="current";
+    else cls="past";
+    if(i===0&&now<DEP) cls="current";
+    const timeStr=s.dep?(fmtTime(s.t)+" - "+fmtTime(s.dep)):fmtTime(s.t);
     const div=document.createElement("div");
     div.className="stop "+cls;
     div.innerHTML='<div class="row"><div class="name">'+s.name+
       (s.ra?' <span class="tag2 ra">rest area</span>':'')+
+      (s.stop?' <span class="tag2 ra">berhenti '+s.stop+' mnt</span>':'')+
       (cls==="current"?' <span class="tag2 now">bus di sini</span>':'')+
-      '</div><div class="time">'+fmtTime(s.t)+'</div></div>'+
+      '</div><div class="time">'+timeStr+'</div></div>'+
       '<div class="meta">KM '+s.km+' &middot; '+fmtDay(s.t)+'</div>';
     tl.appendChild(div);
   });
@@ -391,7 +422,8 @@ function render(){
 document.getElementById("note").innerHTML=
   "<b>Cara pakai:</b> tekan \"Tampilkan CCTV di posisi bus sekarang\" untuk langsung melihat kamera di ruas tempat perkiraan bus berada. "+
   "Ruas bertanda <i>ext</i> (Cipali, dll) tidak bisa ditanam, pakai tombol ke situs Bina Marga. "+
-  "Bus tidak terlihat di layar? Wajar: 1 kamera hanya menangkap beberapa detik, dan jam ini cuma perkiraan.";
+  "Bus tidak terlihat di layar? Wajar: 1 kamera hanya menangkap beberapa detik, dan jam ini cuma perkiraan. "+
+  "<br><br><b>Dasar estimasi:</b> fase jemput + macet Jakarta (lepas Bekasi ~19:00), lalu cruising malam, dengan berhenti servis/makan di RA KM207 (30 mnt), ganti driver di pool Semarang (30 mnt), dan isi solar di RA KM519 (15 mnt). Angka bisa bergeser.";
 
 render();
 setInterval(render,15000);
