@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pantau Bus - BSD ke Malang</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+<style>
+  :root{
+    --bg:#0b1020; --card:#151b32; --card2:#1c2440; --line:#2a3257;
+    --txt:#e8ecf7; --muted:#95a0c4; --accent:#8b5cf6; --accent2:#22d3ee;
+    --ok:#34d399; --warn:#fbbf24; --done:#4b5578;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:linear-gradient(180deg,#0b1020,#0e1428);color:var(--txt);
+    line-height:1.5;padding:16px;min-height:100vh}
+  .wrap{max-width:760px;margin:0 auto}
+  .head{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--accent2);
+    box-shadow:0 0 0 0 rgba(34,211,238,.6);animation:pulse 2s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(34,211,238,.5)}
+    70%{box-shadow:0 0 0 12px rgba(34,211,238,0)}100%{box-shadow:0 0 0 0 rgba(34,211,238,0)}}
+  h1{font-size:18px;font-weight:700}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:16px}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:16px;margin-bottom:14px}
+  .live-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .badge{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;
+    padding:4px 10px;border-radius:999px;background:rgba(139,92,246,.18);color:#c4b5fd}
+  .now-seg{font-size:20px;font-weight:700;margin:10px 0 2px}
+  .now-detail{color:var(--muted);font-size:14px}
+  .eta{margin-top:12px;display:flex;gap:10px;flex-wrap:wrap}
+  .pill{background:var(--card2);border:1px solid var(--line);border-radius:12px;
+    padding:10px 12px;flex:1;min-width:120px}
+  .pill .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .pill .v{font-size:17px;font-weight:700;margin-top:2px}
+
+  .bar{height:10px;background:var(--card2);border-radius:999px;overflow:hidden;margin-top:14px;border:1px solid var(--line)}
+  .fill{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .6s}
+  .bar-labels{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:6px}
+
+  .btn{display:inline-block;text-align:center;border:none;cursor:pointer;
+    background:linear-gradient(90deg,var(--accent),#6d28d9);
+    color:#fff;text-decoration:none;font-weight:700;padding:12px 14px;border-radius:12px;font-size:14px}
+  .btn.full{display:block;width:100%}
+  .btn.ghost{background:var(--card2);border:1px solid var(--line);color:var(--txt)}
+
+  .sec-title{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;
+    margin:18px 4px 8px;display:flex;align-items:center;gap:8px}
+  .sec-title .ldot{width:8px;height:8px;border-radius:50%;background:#ef4444;animation:pulse 2s infinite}
+
+  /* CCTV */
+  .player-wrap{position:relative;background:#000;border-radius:14px;overflow:hidden;
+    border:1px solid var(--line);aspect-ratio:16/9}
+  .player-wrap video{width:100%;height:100%;display:block;background:#000}
+  .player-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    text-align:center;padding:20px;color:var(--muted);font-size:13px;flex-direction:column;gap:10px}
+  .cam-title{font-size:13px;color:var(--txt);margin:10px 2px 4px;font-weight:600;min-height:18px}
+  .cam-sub{font-size:11px;color:var(--muted);margin:0 2px 10px}
+
+  .ruas-row{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;-webkit-overflow-scrolling:touch}
+  .chip{white-space:nowrap;background:var(--card2);border:1px solid var(--line);color:var(--muted);
+    border-radius:999px;padding:7px 12px;font-size:12px;cursor:pointer;flex-shrink:0}
+  .chip.active{background:rgba(34,211,238,.16);border-color:var(--accent2);color:#67e8f9;font-weight:700}
+  .chip.here{box-shadow:0 0 0 2px rgba(139,92,246,.4)}
+  .chip .tag{font-size:9px;opacity:.7;margin-left:4px}
+
+  .cam-row{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;margin-top:6px}
+  .cam-chip{white-space:nowrap;background:var(--card2);border:1px solid var(--line);color:var(--muted);
+    border-radius:8px;padding:6px 10px;font-size:11px;cursor:pointer;flex-shrink:0}
+  .cam-chip.active{border-color:var(--accent2);color:#67e8f9}
+
+  .tl{position:relative;padding-left:26px;margin-top:4px}
+  .tl::before{content:"";position:absolute;left:8px;top:6px;bottom:6px;width:2px;background:var(--line)}
+  .stop{position:relative;padding:10px 0}
+  .stop::before{content:"";position:absolute;left:-22px;top:16px;width:12px;height:12px;border-radius:50%;
+    background:var(--done);border:2px solid var(--bg)}
+  .stop.current::before{background:var(--accent2);box-shadow:0 0 0 4px rgba(34,211,238,.2)}
+  .stop.future::before{background:#3b4578}
+  .stop .row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .stop .name{font-weight:600}
+  .stop.past .name{color:var(--muted)}
+  .stop.current .name{color:var(--accent2)}
+  .stop .time{font-weight:700;font-size:15px;white-space:nowrap}
+  .stop .meta{font-size:12px;color:var(--muted);margin-top:2px}
+  .tag2{font-size:10px;padding:2px 7px;border-radius:999px;margin-left:6px;vertical-align:middle}
+  .tag2.ra{background:rgba(52,211,153,.15);color:#6ee7b7}
+  .tag2.now{background:rgba(34,211,238,.18);color:#67e8f9}
+
+  .note{font-size:12px;color:var(--muted);background:var(--card);border:1px dashed var(--line);
+    border-radius:12px;padding:12px;margin-top:16px}
+  .foot{text-align:center;color:var(--muted);font-size:11px;margin:20px 0 8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head"><span class="dot"></span><h1>Pantau Bus Cititrans</h1></div>
+  <div class="sub">BSD Busline &rarr; Terminal Arjosari (Malang) &middot; Kursi 3, 4 &middot; via Tol Trans-Jawa</div>
+
+  <!-- LIVE STATUS -->
+  <div class="card">
+    <div class="live-top">
+      <span class="badge" id="status-badge">Menghitung...</span>
+      <span style="font-size:12px;color:var(--muted)" id="clock"></span>
+    </div>
+    <div class="now-seg" id="now-seg">-</div>
+    <div class="now-detail" id="now-detail">-</div>
+    <div class="eta">
+      <div class="pill"><div class="k">Perkiraan posisi</div><div class="v" id="pos-km">-</div></div>
+      <div class="pill"><div class="k">Gerbang berikut</div><div class="v" id="next-eta">-</div></div>
+      <div class="pill"><div class="k">Sisa waktu</div><div class="v" id="remaining">-</div></div>
+    </div>
+    <div class="bar"><div class="fill" id="fill"></div></div>
+    <div class="bar-labels"><span>BSD 16:00</span><span id="pct">0%</span><span>Malang 06:00</span></div>
+  </div>
+
+  <!-- CCTV LIVE -->
+  <div class="sec-title"><span class="ldot"></span>CCTV Tol Langsung</div>
+  <div class="card">
+    <button class="btn full" id="btn-here" style="margin-bottom:12px">Tampilkan CCTV di posisi bus sekarang</button>
+    <div class="ruas-row" id="ruas-row"></div>
+    <div class="cam-title" id="cam-title">Pilih ruas tol di atas</div>
+    <div class="player-wrap">
+      <video id="player" playsinline muted controls></video>
+      <div class="player-msg" id="player-msg">Pilih kamera untuk mulai menonton</div>
+    </div>
+    <div class="cam-sub" id="cam-sub"></div>
+    <div class="cam-row" id="cam-row"></div>
+    <a class="btn ghost full" id="deeplink" href="https://binamarga.pu.go.id/contents/cctv_tol" target="_blank" rel="noopener" style="margin-top:8px">Buka ruas ini di situs Bina Marga</a>
+  </div>
+
+  <!-- TIMELINE -->
+  <div class="sec-title">Perkiraan Jam Lewat Gerbang Tol</div>
+  <div class="tl" id="timeline"></div>
+
+  <div class="note" id="note"></div>
+  <div class="foot">Estimasi jadwal, bukan GPS. CCTV = milik Jasa Marga / Bina Marga. Feed bisa mati sewaktu-waktu.</div>
+</div>
+
+<script>
+/* ===== Jadwal (WIB / UTC+7) ===== */
+const DEP=new Date("2026-12-30T16:00:00+07:00");
+const ARR=new Date("2026-12-31T06:00:00+07:00");
+const TOTAL_MS=ARR-DEP;
+
+const STOPS=[
+  {name:"BSD Busline (berangkat)",km:0},
+  {name:"GT Cikunir / masuk Tol Japek",km:45},
+  {name:"GT Cikampek Utama / masuk Cipali",km:100},
+  {name:"Rest Area KM130 Cipali",km:130,ra:true},
+  {name:"GT Palimanan",km:190},
+  {name:"Rest Area KM207 Palikanci",km:215,ra:true},
+  {name:"GT Pejagan",km:265},
+  {name:"GT Pemalang",km:320},
+  {name:"Rest Area KM389B Batang",km:390,ra:true},
+  {name:"GT Kalikangkung (Semarang)",km:445},
+  {name:"Rest Area KM519 Sragen",km:510,ra:true},
+  {name:"GT Colomadu (Solo)",km:545},
+  {name:"GT Ngawi",km:645},
+  {name:"GT Kertosono",km:725},
+  {name:"GT Mojokerto Barat",km:765},
+  {name:"GT Pandaan",km:825},
+  {name:"GT Singosari / keluar Malang",km:880},
+  {name:"Terminal Arjosari (tiba)",km:895},
+];
+const TOTAL_KM=STOPS[STOPS.length-1].km;
+STOPS.forEach(s=>{s.t=new Date(DEP.getTime()+(s.km/TOTAL_KM)*TOTAL_MS);});
+
+/* ===== Data CCTV per ruas (sepanjang rute) ===== */
+/* embed:true = bisa tampil langsung di sini. embed:false = hanya lewat situs Bina Marga. */
+const RUAS=[
+ {id:"jakarta-cikampek",label:"Japek",k0:10,k1:100,embed:true,cams:[
+   {n:"KM 04 Halim - Jatiwaringin",s:"https://jmlive.jasamarga.com/hls/5/f33467a3-9ab1-4887-a9b9-b6f7fcc47e8f/index.m3u8"},
+   {n:"KM 20 Bekasi Timur - Tambun",s:"https://jmlive.jasamarga.com/hls/5/0bf52965-03bd-4ff9-af1e-65abb4be3bf1/index.m3u8"},
+   {n:"KM 28 Cikarang Utama - Cikarang Barat",s:"https://jmlive.jasamarga.com/hls/5/71d7ffd6-454d-4b3a-9d6b-96f917ac61a3/index.m3u8"},
+   {n:"GT Cibitung 8",s:"https://jmlive.jasamarga.com/hls/5/36a03bde-3ee0-4cd9-bd8a-f321a7eb5109/index.m3u8"},
+   {n:"KM 60 TIP KM 57A - SS Dawuan",s:"https://jmlive.jasamarga.com/hls/5/6679f65b-7632-4475-9fb9-e1347a4b6d7e/index.m3u8"},
+ ]},
+ {id:"cikampek-palimanan",label:"Cipali",k0:100,k1:190,embed:false,cams:[]},
+ {id:"palimanan-kanci",label:"Palikanci",k0:190,k1:230,embed:true,cams:[
+   {n:"KM 190+900 Palimanan - Plumbon",s:"https://jmlive.jasamarga.com/hls/12/a00db165-8c70-499c-8c2d-3e046a17c19e/index.m3u8"},
+   {n:"GT Palimanan 4",s:"https://jmlive.jasamarga.com/hls/12/de986e4d-ed89-4cb6-8945-dd0f917cbb95/index.m3u8"},
+   {n:"KM 204 GT Ciperna Timur",s:"https://jmlive.jasamarga.com/hls/12/afa1722b-a561-48a2-b977-d5e0baea3843/index.m3u8"},
+   {n:"Rest Area KM 207A",s:"https://jmlive.jasamarga.com/hls/12/3a830f22-9c52-404f-b2d4-e0b56d4f9a73/index.m3u8"},
+   {n:"KM 215 GT Kanci",s:"https://jmlive.jasamarga.com/hls/12/f4bee6ff-c824-471f-884b-5fcfe05a71e2/index.m3u8"},
+ ]},
+ {id:"kanci-pejagan",label:"Kanci-Pejagan",k0:230,k1:265,embed:false,cams:[]},
+ {id:"pejagan-pemalang",label:"Pejagan-Pemalang",k0:265,k1:320,embed:true,note:"Feed sering berganti alamat, kadang gagal.",cams:[
+   {n:"KM 250 Jalur B",s:"https://pptrlive.co.id/memfs/d23482ad-2d81-47fd-99dd-5e4e90322b5e.m3u8"},
+   {n:"KM 257 Jalur B",s:"https://pptrlive.co.id/memfs/6db8b404-624c-4041-9888-3dadf85b4f51.m3u8"},
+   {n:"GT Brebes Timur Exit",s:"https://pptrlive.co.id/memfs/3e7878d0-d138-4739-994f-9c1f9a280f2f.m3u8"},
+   {n:"KM 268 Jalur B",s:"https://pptrlive.co.id/memfs/d779afed-62ef-4d56-93cd-7c1584ed3ca4.m3u8"},
+   {n:"KM 274 Jalur B",s:"https://pptrlive.co.id/memfs/f0a96354-8aed-41b0-a3cd-441029a47090.m3u8"},
+ ]},
+ {id:"pemalang-batang",label:"Pemalang-Batang",k0:320,k1:365,embed:false,cams:[]},
+ {id:"semarang-batang",label:"Batang-Semarang",k0:365,k1:445,embed:true,cams:[
+   {n:"KM 369+700 Kandeman - Weleri",s:"https://jmlive.jasamarga.com/hls/14/be292f80-b072-4e53-9c83-0591a5fdd2f4/index.m3u8"},
+   {n:"KM 383+700 Weleri - Kendal",s:"https://jmlive.jasamarga.com/hls/14/db59730c-e895-4f02-bce5-e0a162c73140/index.m3u8"},
+   {n:"KM 402+850 Kendal - Kaliwungu",s:"https://jmlive.jasamarga.com/hls/14/e3e2135e-0941-4a29-8265-407a95bac6c6/index.m3u8"},
+   {n:"KM 410+050 Kaliwungu - GT Kalikangkung",s:"https://jmlive.jasamarga.com/hls/14/e4156df6-2ad8-4e47-8b6e-2586c5433b8d/index.m3u8"},
+   {n:"GT Kalikangkung Exit",s:"https://jmlive.jasamarga.com/hls/14/4ca78fed-378b-4b7a-b89d-10e7957533b4/index.m3u8"},
+ ]},
+ {id:"semarang-solo",label:"Semarang-Solo",k0:445,k1:510,embed:true,cams:[
+   {n:"KM 430+200 SS Banyumanik",s:"https://jmlive.jasamarga.com/hls/15/54ef3d87-0b99-4787-bf41-b7d2f154d2e7/index.m3u8"},
+   {n:"KM 437+800 Banyumanik - Ungaran",s:"https://jmlive.jasamarga.com/hls/15/acf59614-3a61-4e5b-ac17-37ec2fc47faa/index.m3u8"},
+   {n:"KM 486+500 Salatiga - Boyolali",s:"https://jmlive.jasamarga.com/hls/15/f24edb7a-95e1-4b83-b479-b763d37dc1bb/index.m3u8"},
+ ]},
+ {id:"solo-ngawi",label:"Solo-Ngawi",k0:510,k1:610,embed:true,cams:[
+   {n:"KM 500+600 Bandara Solo - Ngemplak",s:"https://jmlive.jasamarga.com/hls/16/23e829d2-43bb-4f0a-a8b8-2ec533440916/index.m3u8"},
+   {n:"KM 514+150 Purwodadi - Karanganyar",s:"https://jmlive.jasamarga.com/hls/16/d0a6a6d9-c1f2-4e6a-87bd-0f51971955a2/index.m3u8"},
+   {n:"KM 529+600 Sragen - Ngawi",s:"https://jmlive.jasamarga.com/hls/16/f1e87a88-be2c-45f4-bb51-c1576ae3e2e4/index.m3u8"},
+   {n:"KM 549+650 Sragen - Ngawi",s:"https://jmlive.jasamarga.com/hls/16/96465487-7cd5-4f0e-b409-a1d69271561f/index.m3u8"},
+   {n:"KM 573+650 Sragen - Ngawi",s:"https://jmlive.jasamarga.com/hls/16/f0568d09-a1fa-42b4-9ce5-38ddf1c61469/index.m3u8"},
+ ]},
+ {id:"ngawi-kertosono-kediri",label:"Ngawi-Kertosono",k0:610,k1:700,embed:true,cams:[
+   {n:"KM 584 Ngawi - Madiun",s:"https://jmlive.jasamarga.com/hls/17/278c0369-ee1b-4c80-aee5-5421887a4c6a/index.m3u8"},
+   {n:"KM 595+500 Ngawi - Madiun",s:"https://jmlive.jasamarga.com/hls/17/776eb590-9bc0-4433-bcea-88a8e325a8f7/index.m3u8"},
+   {n:"KM 601 Ngawi - Madiun",s:"https://jmlive.jasamarga.com/hls/17/f4d44848-fe0c-4219-be90-f352cfd8dcf2/index.m3u8"},
+   {n:"KM 613+500 Caruban - Nganjuk",s:"https://jmlive.jasamarga.com/hls/17/cf5070b0-bde0-4caa-9edf-50a39ed9eb28/index.m3u8"},
+   {n:"KM 616+600 Caruban - Nganjuk",s:"https://jmlive.jasamarga.com/hls/17/6a39cae0-c7bd-4777-b991-039108d9ebfa/index.m3u8"},
+ ]},
+ {id:"kertosono-mojokerto",label:"Kertosono-Mojokerto",k0:700,k1:760,embed:true,cams:[
+   {n:"KM 673 GT Bandar",s:"https://api-cctv.margaharjaya.co.id/hls/icbandarb/stream.m3u8"},
+   {n:"KM 678 Rest Area Karangdagangan",s:"https://api-cctv.margaharjaya.co.id/hls/kdmdepanmasuk/stream.m3u8"},
+   {n:"KM 687 GT Jombang",s:"https://api-cctv.margaharjaya.co.id/hls/icjbgb/stream.m3u8"},
+   {n:"KM 706 GT Mojokerto Barat",s:"https://api-cctv.margaharjaya.co.id/hls/icmbrb/stream.m3u8"},
+ ]},
+ {id:"mojokerto-surabaya",label:"Mojokerto-Surabaya",k0:760,k1:800,embed:true,cams:[
+   {n:"KM 715+500 Penompo - Karangandong",s:"https://jmlive.jasamarga.com/hls/18/815222ff-6fee-4366-b06d-2e393522b0ba/index.m3u8"},
+   {n:"KM 735+400 Cangkir - Warugunung",s:"https://jmlive.jasamarga.com/hls/18/f35f361a-1539-4aa2-8410-93ccead138de/index.m3u8"},
+   {n:"KM 743+500 Karangpilang - SS Waru",s:"https://jmlive.jasamarga.com/hls/18/4e1cfa72-eb19-4c9d-aba4-06475d293daf/index.m3u8"},
+ ]},
+ {id:"surabaya-gempol",label:"Surabaya-Gempol",k0:800,k1:820,embed:true,cams:[
+   {n:"KM 12+400 Kota Satelit - Gunung Sari",s:"https://jmlive.jasamarga.com/hls/19/a1dc8dab-ceb1-40ee-9352-def67ebd0ea1/index.m3u8"},
+   {n:"KM 15+300 Gunung Sari - Jambangan",s:"https://jmlive.jasamarga.com/hls/19/4796d7de-c41a-4f24-b8a1-e0a9c345229d/index.m3u8"},
+   {n:"KM 16+700 SS Waru - Sidoarjo",s:"https://jmlive.jasamarga.com/hls/19/e31336d1-bd74-445a-8e2f-39fba6ba3c68/index.m3u8"},
+ ]},
+ {id:"gempol-pandaan",label:"Gempol-Pandaan",k0:820,k1:855,embed:true,cams:[
+   {n:"KM 48 SS Gempol - Gempol Junction",s:"https://jmlive.jasamarga.com/hls/22/531d017f-4018-4470-b59e-a33b293a9bcf/index.m3u8"},
+   {n:"KM 52 Gempol Junction - Pandaan",s:"https://jmlive.jasamarga.com/hls/22/897fabfc-e71f-404e-aa57-3beedf54b208/index.m3u8"},
+   {n:"KM 56+800 Gempol Junction - Pandaan",s:"https://jmlive.jasamarga.com/hls/22/b0443d53-0f53-49ae-bea8-122dc205c6eb/index.m3u8"},
+ ]},
+ {id:"pandaan-malang",label:"Pandaan-Malang",k0:855,k1:895,embed:true,cams:[
+   {n:"KM 63+800 Pandaan - Purwodadi",s:"https://jmlive.jasamarga.com/hls/23/c5db3036-892c-41a4-a144-e828aafc70dd/index.m3u8"},
+   {n:"KM 75+150 Purwodadi - Lawang",s:"https://jmlive.jasamarga.com/hls/23/d0a9ba37-2c38-4de0-8dc7-51260e0ef0da/index.m3u8"},
+   {n:"KM 86+300 Lawang - Singosari",s:"https://jmlive.jasamarga.com/hls/23/5e412c79-34a6-4646-bea1-1c70dfefbf2a/index.m3u8"},
+   {n:"KM 95+000 Singosari - Malang",s:"https://jmlive.jasamarga.com/hls/23/d2c2ac2e-1c5c-4993-80b8-a0424adf5493/index.m3u8"},
+ ]},
+];
+const DEEPBASE="https://binamarga.pu.go.id/contents/cctv_tol/?id_ruas=";
+
+/* ===== Helpers waktu ===== */
+function fmtTime(d){return new Intl.DateTimeFormat("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"}).format(d);}
+function fmtDay(d){return new Intl.DateTimeFormat("id-ID",{weekday:"short",day:"numeric",month:"short",timeZone:"Asia/Jakarta"}).format(d);}
+function fmtDur(ms){if(ms<0)ms=0;const m=Math.round(ms/60000),h=Math.floor(m/60),mm=m%60;return (h>0?h+" jam ":"")+mm+" mnt";}
+function currentKm(){
+  const now=new Date();
+  let f=(now-DEP)/TOTAL_MS; f=Math.max(0,Math.min(1,f));
+  return Math.round(f*TOTAL_KM);
+}
+
+/* ===== Player HLS ===== */
+let hls=null;
+const player=document.getElementById('player');
+const pmsg=document.getElementById('player-msg');
+function stopPlayer(){ if(hls){try{hls.destroy()}catch(e){} hls=null;} player.removeAttribute('src'); player.load&&player.load(); }
+function playStream(url,title){
+  stopPlayer();
+  document.getElementById('cam-sub').textContent="Memuat... "+(title||"");
+  pmsg.style.display='flex'; pmsg.textContent="Memuat siaran...";
+  function fail(msg){ pmsg.style.display='flex'; pmsg.textContent=msg||"Kamera ini sedang tidak bisa diputar. Coba kamera lain atau buka di situs Bina Marga."; document.getElementById('cam-sub').textContent=""; }
+  if(window.Hls && Hls.isSupported()){
+    hls=new Hls({liveDurationInfinity:true,lowLatencyMode:true,manifestLoadingTimeOut:12000});
+    hls.loadSource(url);
+    hls.attachMedia(player);
+    hls.on(Hls.Events.MANIFEST_PARSED,()=>{ player.play().catch(()=>{}); pmsg.style.display='none'; document.getElementById('cam-sub').textContent=title||""; });
+    hls.on(Hls.Events.ERROR,(e,data)=>{ if(data&&data.fatal) fail(); });
+  } else if(player.canPlayType('application/vnd.apple.mpegurl')){
+    player.src=url;
+    player.addEventListener('loadedmetadata',()=>{player.play().catch(()=>{});pmsg.style.display='none';document.getElementById('cam-sub').textContent=title||"";},{once:true});
+    player.addEventListener('error',()=>fail(),{once:true});
+  } else { fail("Browser tidak mendukung pemutaran HLS."); }
+}
+
+/* ===== Render CCTV ===== */
+let activeRuas=null, activeCam=0;
+function renderRuasRow(){
+  const row=document.getElementById('ruas-row');
+  const hk=currentKm();
+  row.innerHTML='';
+  RUAS.forEach(r=>{
+    const here=(hk>=r.k0 && hk<r.k1);
+    const c=document.createElement('div');
+    c.className='chip'+(activeRuas===r.id?' active':'')+(here?' here':'');
+    c.innerHTML=r.label+(r.embed?'':'<span class="tag">ext</span>')+(here?'<span class="tag">bus</span>':'');
+    c.onclick=()=>selectRuas(r.id,0,true);
+    row.appendChild(c);
+  });
+}
+function selectRuas(id,cam,autoplay){
+  activeRuas=id; activeCam=cam||0;
+  const r=RUAS.find(x=>x.id===id); if(!r)return;
+  document.getElementById('deeplink').href=DEEPBASE+id;
+  document.getElementById('cam-title').textContent=r.label;
+  const camRow=document.getElementById('cam-row'); camRow.innerHTML='';
+  if(!r.embed || r.cams.length===0){
+    stopPlayer();
+    pmsg.style.display='flex';
+    pmsg.textContent=(r.cams.length===0?"Kamera ruas ini tidak tersedia untuk ditanam.":"Ruas ini memblokir tampilan di luar situs resmi.")+" Gunakan tombol di bawah untuk buka di Bina Marga.";
+    document.getElementById('cam-sub').textContent="";
+    renderRuasRow(); return;
+  }
+  r.cams.forEach((cm,i)=>{
+    const b=document.createElement('div');
+    b.className='cam-chip'+(i===activeCam?' active':'');
+    b.textContent=cm.n;
+    b.onclick=()=>{activeCam=i;selectRuas(id,i,true);};
+    camRow.appendChild(b);
+  });
+  const cm=r.cams[activeCam];
+  document.getElementById('cam-title').textContent=r.label+(r.note?" — "+r.note:"");
+  if(autoplay) playStream(cm.s,cm.n);
+  renderRuasRow();
+}
+document.getElementById('btn-here').onclick=()=>{
+  const hk=currentKm();
+  let r=RUAS.find(x=>hk>=x.k0 && hk<x.k1) || RUAS[0];
+  if(!r.embed){ // cari ruas embeddable terdekat
+    const emb=RUAS.filter(x=>x.embed&&x.cams.length);
+    r=emb.reduce((best,x)=>Math.abs((x.k0+x.k1)/2-hk)<Math.abs((best.k0+best.k1)/2-hk)?x:best,emb[0]);
+  }
+  selectRuas(r.id,0,true);
+  document.querySelector('.player-wrap').scrollIntoView({behavior:'smooth',block:'center'});
+};
+
+/* ===== Render status + timeline ===== */
+function render(){
+  const now=new Date();
+  document.getElementById("clock").textContent="Sekarang "+fmtTime(now)+" WIB";
+  let frac=(now-DEP)/TOTAL_MS;
+  const badge=document.getElementById("status-badge");
+  const seg=document.getElementById("now-seg");
+  const detail=document.getElementById("now-detail");
+
+  if(now<DEP){
+    badge.textContent="Belum berangkat";
+    seg.textContent="Masih di BSD Busline";
+    detail.textContent="Berangkat "+fmtDay(DEP)+" pukul "+fmtTime(DEP)+" WIB ("+fmtDur(DEP-now)+" lagi)";
+    frac=0; document.getElementById("next-eta").textContent=fmtTime(STOPS[1].t);
+  } else if(now>=ARR){
+    badge.textContent="Perkiraan sudah tiba";
+    seg.textContent="Terminal Arjosari, Malang";
+    detail.textContent="Perkiraan tiba "+fmtTime(ARR)+" WIB";
+    frac=1; document.getElementById("next-eta").textContent="-";
+  } else {
+    badge.textContent="Dalam perjalanan";
+    let a=STOPS[0],b=STOPS[STOPS.length-1];
+    for(let i=0;i<STOPS.length-1;i++){if(now>=STOPS[i].t&&now<STOPS[i+1].t){a=STOPS[i];b=STOPS[i+1];break;}}
+    seg.textContent="Antara "+a.name.replace(/\s*\(.*\)/,"")+" dan "+b.name.replace(/\s*\(.*\)/,"");
+    detail.textContent="Menuju "+b.name.replace(/\s*\(.*\)/,"")+" (perkiraan "+fmtTime(b.t)+" WIB)";
+    document.getElementById("next-eta").textContent=fmtTime(b.t);
+  }
+  frac=Math.max(0,Math.min(1,frac));
+  document.getElementById("pos-km").textContent=Math.round(frac*TOTAL_KM)+" / "+TOTAL_KM+" km";
+  document.getElementById("remaining").textContent=(now<ARR?fmtDur(ARR-now):"-");
+  document.getElementById("fill").style.width=(frac*100)+"%";
+  document.getElementById("pct").textContent=Math.round(frac*100)+"%";
+
+  const tl=document.getElementById("timeline");
+  tl.innerHTML="";
+  STOPS.forEach((s,i)=>{
+    let cls="future";
+    if(now>=s.t)cls="past";
+    const next=STOPS[i+1];
+    if(now>=s.t&&next&&now<next.t)cls="current";
+    if(i===0&&now<DEP)cls="current";
+    const div=document.createElement("div");
+    div.className="stop "+cls;
+    div.innerHTML='<div class="row"><div class="name">'+s.name+
+      (s.ra?' <span class="tag2 ra">rest area</span>':'')+
+      (cls==="current"?' <span class="tag2 now">bus di sini</span>':'')+
+      '</div><div class="time">'+fmtTime(s.t)+'</div></div>'+
+      '<div class="meta">KM '+s.km+' &middot; '+fmtDay(s.t)+'</div>';
+    tl.appendChild(div);
+  });
+  if(!activeRuas) renderRuasRow();
+}
+
+document.getElementById("note").innerHTML=
+  "<b>Cara pakai:</b> tekan \"Tampilkan CCTV di posisi bus sekarang\" untuk langsung melihat kamera di ruas tempat perkiraan bus berada. "+
+  "Ruas bertanda <i>ext</i> (Cipali, dll) tidak bisa ditanam, pakai tombol ke situs Bina Marga. "+
+  "Bus tidak terlihat di layar? Wajar: 1 kamera hanya menangkap beberapa detik, dan jam ini cuma perkiraan.";
+
+render();
+setInterval(render,15000);
+/* Pilih otomatis ruas sesuai posisi saat dibuka (tanpa langsung play) */
+(function initCCTV(){
+  const hk=currentKm();
+  let r=RUAS.find(x=>hk>=x.k0&&x.embed&&x.cams.length&&hk<x.k1)||RUAS.find(x=>x.embed&&x.cams.length);
+  if(r){activeRuas=r.id;renderRuasRow();document.getElementById('deeplink').href=DEEPBASE+r.id;document.getElementById('cam-title').textContent=r.label+' (tekan untuk mulai)';
+    const camRow=document.getElementById('cam-row');r.cams.forEach((cm,i)=>{const b=document.createElement('div');b.className='cam-chip'+(i===0?' active':'');b.textContent=cm.n;b.onclick=()=>selectRuas(r.id,i,true);camRow.appendChild(b);});}
+})();
+</script>
+</body>
+</html>
